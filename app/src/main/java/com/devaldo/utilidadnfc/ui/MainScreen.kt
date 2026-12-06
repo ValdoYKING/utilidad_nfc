@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 fun MainScreen(
     currentTag: Tag?,
     currentNdefMessages: Array<NdefMessage>?,
+    scanId: Long,
     onTagConsumed: () -> Unit
 ) {
     val context = LocalContext.current
@@ -134,9 +135,16 @@ fun MainScreen(
     }
 
     // Handle incoming tag
-    LaunchedEffect(currentTag, currentNdefMessages) {
+    // scanId garantiza que se reaccione en CADA escaneo, aunque sea la misma
+    // etiqueta con el mismo contenido (o una etiqueta vacia sin mensajes NDEF).
+    LaunchedEffect(scanId, currentTag, currentNdefMessages) {
         if (currentTag != null) {
             val operation = pendingOperation
+            // Limpiamos los datos de la lectura anterior antes de procesar la nueva,
+            // para que una etiqueta vacia no muestre el contenido previo.
+            if (operation is PendingTagOperation.None) {
+                scannedRecords = emptyList()
+            }
             if (operation is PendingTagOperation.Write) {
                 val success = NfcHelper.writeNdefMessage(currentTag, operation.message)
                 statusMessage = if (success) {
@@ -167,35 +175,47 @@ fun MainScreen(
                 pendingOperation = PendingTagOperation.None
                 if (success) tagInfo = NfcHelper.readTagInfo(currentTag)
                 onTagConsumed()
-            } else if (currentNdefMessages != null) {
-                val parsed = mutableListOf<NfcParsedRecord>()
-                for (msg in currentNdefMessages) {
-                    parsed.addAll(NfcHelper.parseNdefMessage(msg))
-                }
-                scannedRecords = parsed
-                statusMessage = "¡Etiqueta leída con éxito! (${parsed.size} registros)"
+            } else {
+                val messages = currentNdefMessages
+                if (messages.isNullOrEmpty()) {
+                    // Etiqueta vacia o sin NDEF: limpiamos cualquier contenido previo.
+                    scannedRecords = emptyList()
+                    statusMessage = "Etiqueta vacía: no contiene datos NDEF. " +
+                        "Usa la pestaña 'Escribir' para grabar contenido."
+                } else {
+                    val parsed = mutableListOf<NfcParsedRecord>()
+                    for (msg in messages) {
+                        parsed.addAll(NfcHelper.parseNdefMessage(msg))
+                    }
+                    scannedRecords = parsed
+                    statusMessage = if (parsed.isEmpty()) {
+                        "Etiqueta vacía: no contiene registros legibles."
+                    } else {
+                        "¡Etiqueta leída con éxito! (${parsed.size} registros)"
+                    }
 
-                // Check if any record is a Hue Action
-                for (rec in parsed) {
-                    if (rec is NfcParsedRecord.HueAction) {
-                        val command = HueActionCommand.parse(rec.rawData) ?: continue
-                        if (!hasLocalNetPermission) {
-                            statusMessage = "Permiso de red local requerido para ejecutar la acción Hue. " +
-                                "Concédelo en la pestaña 'Focos Hue'."
-                            permissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
-                            continue
-                        }
-                        scope.launch {
-                            statusMessage = "Ejecutando acción Hue..."
-                            val res = HueRepository.executeCommand(bridgeIp, command)
-                            if (res.isSuccess) {
-                                val finalState = res.getOrDefault(false)
-                                statusMessage = "¡Foco ${if (finalState) "encendido" else "apagado"}!"
-                                Toast.makeText(context, "Foco actualizado", Toast.LENGTH_SHORT).show()
-                                fetchLights()
-                            } else {
-                                statusMessage = "Error Hue: ${res.exceptionOrNull()?.localizedMessage}"
-                                Toast.makeText(context, "Error conectando al Bridge", Toast.LENGTH_SHORT).show()
+                    // Check if any record is a Hue Action
+                    for (rec in parsed) {
+                        if (rec is NfcParsedRecord.HueAction) {
+                            val command = HueActionCommand.parse(rec.rawData) ?: continue
+                            if (!hasLocalNetPermission) {
+                                statusMessage = "Permiso de red local requerido para ejecutar la acción Hue. " +
+                                    "Concédelo en la pestaña 'Focos Hue'."
+                                permissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+                                continue
+                            }
+                            scope.launch {
+                                statusMessage = "Ejecutando acción Hue..."
+                                val res = HueRepository.executeCommand(bridgeIp, command)
+                                if (res.isSuccess) {
+                                    val finalState = res.getOrDefault(false)
+                                    statusMessage = "¡Foco ${if (finalState) "encendido" else "apagado"}!"
+                                    Toast.makeText(context, "Foco actualizado", Toast.LENGTH_SHORT).show()
+                                    fetchLights()
+                                } else {
+                                    statusMessage = "Error Hue: ${res.exceptionOrNull()?.localizedMessage}"
+                                    Toast.makeText(context, "Error conectando al Bridge", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     }

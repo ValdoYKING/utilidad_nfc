@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Notificaciones (Android 13+): informar la accion de la etiqueta sin abrir la app -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 17 (API 37) bloquea el acceso a la LAN por defecto.
          Necesario para hablar con el Bridge Philips Hue en 192.168.x.x -->
     <uses-permission
@@ -33,16 +35,28 @@
             </intent-filter>
         </activity>
 
-        <!-- Pantalla rapida: se abre al acercar una etiqueta con accion Philips Hue,
-             incluso con la app cerrada. Ejecuta la accion y muestra una animacion. -->
+        <!-- Ejecutor invisible: se lanza al acercar una etiqueta creada por esta app
+             desde fuera de la aplicacion. No dibuja interfaz: ejecuta la accion y
+             publica una notificacion con el resultado. -->
         <activity
             android:name=".QuickActionActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.UtilidadNFC"
+            android:theme="@style/Theme.UtilidadNFC.Transparent"
             android:windowSoftInputMode="stateAlwaysHidden">
+
+            <!-- Etiquetas propias (URL, telefono, correo, texto, accion Hue) -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="application/vnd.devaldo.nfctag" />
+            </intent-filter>
+
+            <!-- Compatibilidad con etiquetas antiguas de accion Hue -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
 

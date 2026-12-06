@@ -14,22 +14,46 @@ object NfcHelper {
 
     const val MIME_HUE_ACTION = "application/vnd.devaldo.hueaction"
 
-    fun createUrlRecord(url: String): NdefMessage {
-        val record = NdefRecord.createUri(url)
-        return NdefMessage(arrayOf(record))
+    /**
+     * Construye el mensaje NDEF de cualquier contenido creado por la app.
+     *
+     * Orden de registros:
+     *  1. Registro MIME propio (AppTagPayload) -> identifica la etiqueta como "de la app"
+     *     y permite que Android la entregue a nuestra actividad sin abrir el navegador.
+     *  2. Registro estandar legible por otras apps (URI, texto, etc.), para que la
+     *     etiqueta siga siendo util fuera de esta app.
+     *  3. Android Application Record -> garantiza el lanzamiento de la app.
+     */
+    private fun buildAppTagMessage(payload: AppTagPayload, vararg extra: NdefRecord?): NdefMessage {
+        val records = mutableListOf<NdefRecord>()
+        records.add(payload.toRecord())
+        extra.filterNotNull().forEach { records.add(it) }
+        records.add(createAppRecord())
+        return NdefMessage(records.toTypedArray())
     }
 
-    fun createPhoneRecord(phone: String): NdefMessage {
-        val record = NdefRecord.createUri("tel:$phone")
-        return NdefMessage(arrayOf(record))
-    }
+    fun createUrlRecord(url: String): NdefMessage = buildAppTagMessage(
+        AppTagPayload(AppTagPayload.Type.URL, value = url),
+        NdefRecord.createUri(url)
+    )
 
-    fun createEmailRecord(email: String): NdefMessage {
-        val record = NdefRecord.createUri("mailto:$email")
-        return NdefMessage(arrayOf(record))
-    }
+    fun createPhoneRecord(phone: String): NdefMessage = buildAppTagMessage(
+        AppTagPayload(AppTagPayload.Type.PHONE, value = phone),
+        NdefRecord.createUri("tel:$phone")
+    )
 
-    fun createTextRecord(text: String): NdefMessage {
+    fun createEmailRecord(email: String): NdefMessage = buildAppTagMessage(
+        AppTagPayload(AppTagPayload.Type.EMAIL, value = email),
+        NdefRecord.createUri("mailto:$email")
+    )
+
+    fun createTextRecord(text: String): NdefMessage = buildAppTagMessage(
+        AppTagPayload(AppTagPayload.Type.TEXT, value = text),
+        createPlainTextRecord(text)
+    )
+
+    /** Registro de texto estandar (RTD_TEXT), legible por cualquier app. */
+    fun createPlainTextRecord(text: String): NdefRecord {
         val lang = Locale.getDefault().language.toByteArray(Charset.forName("US-ASCII"))
         val textBytes = text.toByteArray(Charset.forName("UTF-8"))
         val payload = ByteArray(1 + lang.size + textBytes.size)
@@ -37,30 +61,28 @@ object NfcHelper {
         System.arraycopy(lang, 0, payload, 1, lang.size)
         System.arraycopy(textBytes, 0, payload, 1 + lang.size, textBytes.size)
 
-        val record = NdefRecord(
+        return NdefRecord(
             NdefRecord.TNF_WELL_KNOWN,
             NdefRecord.RTD_TEXT,
             ByteArray(0),
             payload
         )
-        return NdefMessage(arrayOf(record))
     }
 
     /**
-     * Crea el mensaje NDEF de una accion Philips Hue.
-     *
-     * Incluye un Android Application Record (AAR) al final para que, al acercar la
-     * etiqueta, Android abra esta app aunque no este en primer plano: asi la accion
-     * se ejecuta "fuera de la app" y solo se muestra la animacion.
+     * Crea el mensaje NDEF de una accion Philips Hue marcado como etiqueta propia.
      */
-    fun createHueActionRecord(command: HueActionCommand): NdefMessage {
-        val payloadStr = command.toPayload()
-        val record = NdefRecord.createMime(
+    fun createHueActionRecord(command: HueActionCommand): NdefMessage = buildAppTagMessage(
+        AppTagPayload(
+            type = AppTagPayload.Type.HUE,
+            lightId = command.lightId,
+            action = command.action
+        ),
+        NdefRecord.createMime(
             MIME_HUE_ACTION,
-            payloadStr.toByteArray(Charset.forName("UTF-8"))
+            command.toPayload().toByteArray(Charset.forName("UTF-8"))
         )
-        return NdefMessage(arrayOf(record, createAppRecord()))
-    }
+    )
 
     /** Android Application Record: fuerza la apertura de esta app al leer la etiqueta. */
     fun createAppRecord(): NdefRecord = NdefRecord.createApplicationRecord(APP_PACKAGE)
@@ -217,6 +239,10 @@ object NfcHelper {
                     record.tnf == NdefRecord.TNF_MIME_MEDIA && String(record.type, Charset.forName("UTF-8")) == MIME_HUE_ACTION -> {
                         val payloadStr = String(record.payload, Charset.forName("UTF-8"))
                         records.add(NfcParsedRecord.HueAction(payloadStr))
+                    }
+                    record.tnf == NdefRecord.TNF_MIME_MEDIA && String(record.type, Charset.forName("UTF-8")) == AppTagPayload.MIME -> {
+                        // Marca interna de la app: se ignora en la presentacion,
+                        // el contenido real viene en los registros siguientes.
                     }
                     record.tnf == NdefRecord.TNF_EXTERNAL_TYPE -> {
                         // Android Application Record: se ignora en la presentacion
