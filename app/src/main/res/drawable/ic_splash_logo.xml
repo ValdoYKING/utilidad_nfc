@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo para el splash screen: bombilla + ondas NFC -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Halo suave -->
+    <path
+        android:fillColor="#1AF5A524"
+        android:pathData="M12,47 a32,32 0 1,0 64,0 a32,32 0 1,0 -64,0" />
+
+    <!-- Bombilla -->
+    <path
+        android:fillColor="#F5A524"
+        android:pathData="M44,30 C53.39,30 61,37.61 61,47 C61,52.8 57.96,57.9 53.6,60.6 L53.6,63.4 L34.4,63.4 L34.4,60.6 C30.04,57.9 27,52.8 27,47 C27,37.61 34.61,30 44,30 Z" />
+
+    <!-- Filamento -->
+    <path
+        android:pathData="M38,49 L50,49"
+        android:strokeColor="#B8770A"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+
+    <!-- Casquillo -->
+    <path
+        android:fillColor="#F5A524"
+        android:pathData="M35,65.5 L53,65.5 A1.8,1.8 0 0 1 54.8,67.3 L54.8,68.1 A1.8,1.8 0 0 1 53,69.9 L35,69.9 A1.8,1.8 0 0 1 33.2,68.1 L33.2,67.3 A1.8,1.8 0 0 1 35,65.5 Z" />
+
+    <!-- Ondas NFC -->
+    <path
+        android:pathData="M67,41 C70.4,44.4 70.4,49.6 67,53"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+
+    <path
+        android:pathData="M73.5,34.5 C79.5,40.5 79.5,53.5 73.5,59.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+</vector>
